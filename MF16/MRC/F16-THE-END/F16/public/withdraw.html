@@ -1,0 +1,563 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>السحب — MERAC</title>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root{
+      --bg-left:#071224; --bg-mid:#071827; --bg-right:#00101a;
+      --accent:#38bdf8; --muted:#b8d6e6;
+      --glass-border: rgba(255,255,255,0.08);
+      --card-bg: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+      --success: #22c55e; --warn: #f59e0b; --danger: #ef4444;
+    }
+    html,body{height:100%;margin:0;font-family: "Poppins", "Segoe UI", sans-serif;background: linear-gradient(120deg,var(--bg-left),var(--bg-mid) 50%,var(--bg-right));color:#e8f6ff;}
+    .topbar{position:sticky; top:0; z-index:60;backdrop-filter: blur(12px);background: rgba(2,12,20,0.45);border-bottom:1px solid rgba(255,255,255,0.02);padding:10px 16px; display:flex; align-items:center; justify-content:space-between;}
+    .brand { display:flex; gap:12px; align-items:center; }
+    .logo{width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#7dd3fc);display:grid;place-items:center;color:#00121a;font-weight:800;font-size:14px;}
+    .site-title{ font-weight:700;color:var(--accent); font-size:1.05rem }
+    .icon-btn{background: rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.03); padding:8px;border-radius:10px; cursor:pointer; display:inline-flex; gap:6px; align-items:center; justify-content:center;transition: transform .12s ease;}
+    .icon-btn:hover{ transform: translateY(-3px); background: rgba(56,189,248,0.12); }
+    .container{ max-width:800px; margin:0 auto; padding:20px; }
+    .card{background: var(--card-bg);border:1px solid var(--glass-border);border-radius:14px;padding:20px;box-shadow: 0 8px 20px rgba(0,0,0,0.28);backdrop-filter: blur(15px);margin-bottom:20px;}
+    .input{width:100%;padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--glass-border);color:#e8f6ff;margin-bottom:15px;}
+    .btn{padding:12px 20px;border-radius:12px;border:none;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:all 0.2s;}
+    .btn-primary{background:var(--accent);color:#00121a;}
+    .btn-secondary{background:transparent;border:1px solid var(--glass-border);color:var(--accent);}
+    .btn:hover{transform:translateY(-2px);}
+    .btn:disabled{opacity:0.5;cursor:not-allowed;transform:none;}
+    .balance-display{font-size:1.5rem;color:var(--accent);font-weight:800;text-align:center;margin:20px 0;}
+    .fee-info{background:rgba(255,255,255,0.02);border:1px solid var(--glass-border);border-radius:10px;padding:15px;margin:15px 0;}
+    .warning{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);border-radius:10px;padding:15px;color:#ef4444;margin:15px 0;}
+    .success{background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.2);border-radius:10px;padding:15px;color:#22c55e;margin:15px 0;}
+    .address-validation{margin-top:10px;font-size:0.9rem;}
+    .valid{color:var(--success);}
+    .invalid{color:var(--danger);}
+    .modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);display:none;align-items:center;justify-content:center;z-index:1000;}
+    .modal-content{background:var(--card-bg);border:1px solid var(--glass-border);border-radius:14px;padding:20px;max-width:400px;width:90%;}
+    .notification{position:fixed;top:20px;right:20px;background:var(--card-bg);border:1px solid var(--glass-border);border-radius:10px;padding:15px;display:none;z-index:1001;}
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo" style="width:54px;height:54px;border-radius:12px;background: linear-gradient(135deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,0.03);">
+        <img src="https://i.postimg.cc/WzX8R9rC/mirac-removebg-preview.png" alt="MERAC Logo" style="height:26px;width:auto;">
+      </div>
+      <div>
+        <div class="site-title" style="font-weight:800; color:var(--accent); letter-spacing:0.4px; font-size:1.05rem;">MERAC</div>
+        <div style="font-size:0.85rem;color:var(--muted);">سحب USDT</div>
+      </div>
+    </div>
+    <div>
+      <button class="icon-btn" id="langToggle" title="تبديل اللغة">
+        <i data-lucide="globe"></i>
+        <span id="langLabel">AR</span>
+      </button>
+      <button class="icon-btn" id="homeBtn" title="الرئيسية">
+        <i data-lucide="home"></i>
+      </button>
+      <button class="icon-btn" onclick="history.back()">
+        <i data-lucide="arrow-right"></i>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <h1 style="color:var(--accent);margin-bottom:10px;">سحب USDT (TRC20)</h1>
+    <p style="color:var(--muted);">اسحب أموالك إلى محفظتك الخارجية</p>
+
+    <!-- Balance Card -->
+    <div class="card">
+      <h3 style="color:var(--accent);margin-top:0;">رصيد الحساب</h3>
+      <div class="balance-display" id="currentBalance">
+        0 USDT
+      </div>
+      <div style="text-align:center;color:var(--muted);">
+        المتاح للسحب: <span id="availableBalance">0 USDT</span>
+      </div>
+    </div>
+
+    <!-- Withdrawal Form -->
+    <div class="card">
+      <h3 style="color:var(--accent);margin-top:0;">طلب سحب</h3>
+      
+      <form id="withdrawalForm">
+        <label style="display:block;margin-bottom:8px;color:var(--accent);">
+          عنوان المحفظة (TRC20)
+        </label>
+        <input 
+          type="text" 
+          id="toAddress" 
+          class="input" 
+          placeholder="TAbcdefghijklmnopqrstuvwxyz123456..."
+          oninput="validateAddress()"
+        >
+        <div id="addressValidation" class="address-validation"></div>
+
+        <label style="display:block;margin-bottom:8px;color:var(--accent);">
+          المبلغ (USDT)
+        </label>
+        <input 
+          type="number" 
+          id="amount" 
+          class="input" 
+          placeholder="أدخل المبلغ"
+          min="10"
+          step="0.01"
+          oninput="calculateFees()"
+        >
+
+        <div class="fee-info">
+          <h4 style="margin:0 0 10px 0;color:var(--accent);">تفاصيل الرسوم</h4>
+          <div style="display:flex;justify-content:space-between;margin:5px 0;">
+            <span>المبلغ المطلوب:</span>
+            <span id="requestedAmount">0 USDT</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin:5px 0;">
+            <span>رسوم الشبكة:</span>
+            <span id="networkFee">1 USDT</span>
+          </div>
+          <hr style="border:1px solid var(--glass-border);margin:10px 0;">
+          <div style="display:flex;justify-content:space-between;margin:5px 0;font-weight:700;color:var(--accent);">
+            <span>صافي المبلغ المستلم:</span>
+            <span id="netAmount">0 USDT</span>
+          </div>
+        </div>
+
+        <div class="warning">
+          <i data-lucide="alert-triangle"></i>
+          <strong>تحذير:</strong>
+          <ul style="margin:10px 0;padding-right:20px;">
+            <li>تأكد من صحة عنوان المحفظة - المعاملات غير قابلة للإلغاء</li>
+            <li>الحد الأدنى للسحب: 10 USDT</li>
+            <li>أرسل فقط إلى عناوين TRON (TRC20)</li>
+            <li>معالجة السحوبات تتم كل دقيقة</li>
+          </ul>
+        </div>
+
+        <button type="submit" id="submitBtn" class="btn btn-primary" style="width:100%;" disabled>
+          <i data-lucide="send"></i>
+          طلب السحب
+        </button>
+      </form>
+    </div>
+
+    <!-- Withdrawal History -->
+    <div class="card">
+      <h3 style="color:var(--accent);margin-top:0;">سجل السحوبات</h3>
+      <div id="withdrawalHistory">
+        <p style="color:var(--muted);text-align:center;">جاري التحميل...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal" id="confirmModal">
+    <div class="modal-content">
+      <h3 style="color:var(--accent);margin-top:0;">تأكيد السحب</h3>
+      <div id="confirmDetails"></div>
+      <div style="display:flex;gap:10px;margin-top:20px;">
+        <button class="btn btn-secondary" onclick="closeModal()">إلغاء</button>
+        <button class="btn btn-primary" onclick="confirmWithdrawal()">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Success Modal -->
+  <div class="modal" id="successModal">
+    <div class="modal-content">
+      <div style="text-align:center;">
+        <div style="font-size:3rem;color:var(--success);margin-bottom:15px;">
+          <i data-lucide="check-circle"></i>
+        </div>
+        <h3 style="color:var(--success);">تم إرسال طلب السحب!</h3>
+        <p>سيتم معالجة طلبك خلال دقائق قليلة</p>
+        <button class="btn btn-primary" onclick="closeModal()">حسناً</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification -->
+  <div class="notification" id="notification">
+    <div id="notificationMessage"></div>
+  </div>
+
+  <script>
+    let socket;
+    let currentUserId = '';
+    let userBalance = 0;
+    let availableBalance = 0;
+    let currentLang = localStorage.getItem('merac_lang') || 'ar';
+
+    // نظام الترجمة
+    const I18N = {
+      ar: {
+        siteTitle: "MERAC",
+        siteSubtitle: "سحب USDT",
+        withdrawTitle: "سحب USDT (TRC20)",
+        withdrawDesc: "اسحب أموالك إلى محفظتك الخارجية",
+        balanceTitle: "رصيد الحساب",
+        availableBalance: "المتاح للسحب",
+        requestWithdraw: "طلب سحب",
+        walletAddress: "عنوان المحفظة (TRC20)",
+        amount: "المبلغ (USDT)",
+        feeDetails: "تفاصيل الرسوم",
+        requestedAmount: "المبلغ المطلوب",
+        networkFee: "رسوم الشبكة",
+        netAmount: "صافي المبلغ المستلم",
+        withdrawHistory: "سجل السحوبات",
+        loading: "جاري التحميل...",
+        confirmWithdraw: "تأكيد السحب",
+        cancel: "إلغاء",
+        confirm: "تأكيد"
+      },
+      en: {
+        siteTitle: "MERAC",
+        siteSubtitle: "USDT Withdrawal",
+        withdrawTitle: "USDT Withdrawal (TRC20)",
+        withdrawDesc: "Withdraw your funds to external wallet",
+        balanceTitle: "Account Balance",
+        availableBalance: "Available for withdrawal",
+        requestWithdraw: "Request Withdrawal",
+        walletAddress: "Wallet Address (TRC20)",
+        amount: "Amount (USDT)",
+        feeDetails: "Fee Details",
+        requestedAmount: "Requested Amount",
+        networkFee: "Network Fee",
+        netAmount: "Net Amount Received",
+        withdrawHistory: "Withdrawal History",
+        loading: "Loading...",
+        confirmWithdraw: "Confirm Withdrawal",
+        cancel: "Cancel",
+        confirm: "Confirm"
+      }
+    };
+
+    function applyTranslation() {
+      const t = I18N[currentLang];
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+      
+      // تطبيق الترجمات
+      const elements = {
+        'siteTitle': '.site-title',
+        'siteSubtitle': '[style*="font-size:0.8rem"]',
+        'withdrawTitle': 'h1',
+        'withdrawDesc': 'h1 + p'
+      };
+      
+      Object.keys(elements).forEach(key => {
+        const element = document.querySelector(elements[key]);
+        if (element && t[key]) element.textContent = t[key];
+      });
+
+      // تحديث تسمية اللغة
+      const langLabel = document.getElementById('langLabel');
+      if (langLabel) langLabel.textContent = currentLang === 'ar' ? 'AR' : 'EN';
+    }
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', async function() {
+      lucide.createIcons();
+      applyTranslation();
+      await initializeWithdrawal();
+      setupSocketConnection();
+      setupForm();
+      
+      // إعداد أزرار التنقل
+      const homeBtn = document.getElementById('homeBtn');
+      if (homeBtn) homeBtn.onclick = () => window.location.href = 'home.html';
+      
+      const langToggle = document.getElementById('langToggle');
+      if (langToggle) {
+        langToggle.onclick = function() {
+          currentLang = currentLang === 'ar' ? 'en' : 'ar';
+          localStorage.setItem('merac_lang', currentLang);
+          applyTranslation();
+        };
+      }
+    });
+
+    // Initialize withdrawal system
+    async function initializeWithdrawal() {
+      try {
+        // Get current user
+        const userResponse = await fetch('/api/current-user');
+        const userData = await userResponse.json();
+        currentUserId = userData.id;
+
+        // Load balance and history
+        await loadBalance();
+        await loadWithdrawalHistory();
+      } catch (error) {
+        console.error('Error initializing withdrawal:', error);
+        showNotification('خطأ في تهيئة نظام السحب', 'error');
+      }
+    }
+
+    // Setup Socket.IO connection
+    function setupSocketConnection() {
+      socket = io();
+      
+      socket.on('connect', () => {
+        console.log('Connected to server');
+        socket.emit('join', currentUserId);
+      });
+
+      socket.on('withdrawalCompleted', (data) => {
+        showNotification(`تم إتمام سحب ${data.amount} USDT`, 'success');
+        loadBalance();
+        loadWithdrawalHistory();
+      });
+
+      socket.on('withdrawalFailed', (data) => {
+        showNotification('فشل في عملية السحب - تم إرجاع المبلغ لرصيدك', 'error');
+        loadBalance();
+        loadWithdrawalHistory();
+      });
+    }
+
+    // Setup form events
+    function setupForm() {
+      document.getElementById('withdrawalForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        showConfirmModal();
+      });
+    }
+
+    // Load user balance
+    async function loadBalance() {
+      try {
+        const response = await fetch('/api/balance');
+        const data = await response.json();
+        
+        if (data.success) {
+          userBalance = data.balance;
+          availableBalance = data.availableBalance;
+          
+          document.getElementById('currentBalance').textContent = `${userBalance} USDT`;
+          document.getElementById('availableBalance').textContent = `${availableBalance} USDT`;
+          
+          updateSubmitButton();
+        }
+      } catch (error) {
+        console.error('Error loading balance:', error);
+        showNotification('خطأ في تحميل الرصيد', 'error');
+      }
+    }
+
+    // Validate TRON address
+    async function validateAddress() {
+      const address = document.getElementById('toAddress').value.trim();
+      const validation = document.getElementById('addressValidation');
+      
+      if (!address) {
+        validation.innerHTML = '';
+        updateSubmitButton();
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/validateAddress', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ address })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success && data.valid) {
+          validation.innerHTML = '<i data-lucide="check-circle"></i> عنوان صحيح';
+          validation.className = 'address-validation valid';
+        } else {
+          validation.innerHTML = '<i data-lucide="x-circle"></i> عنوان غير صحيح';
+          validation.className = 'address-validation invalid';
+        }
+        
+        lucide.createIcons();
+        updateSubmitButton();
+      } catch (error) {
+        validation.innerHTML = '<i data-lucide="alert-circle"></i> خطأ في التحقق';
+        validation.className = 'address-validation invalid';
+        updateSubmitButton();
+      }
+    }
+
+    // Calculate fees
+    function calculateFees() {
+      const amount = parseFloat(document.getElementById('amount').value) || 0;
+      const fee = 1; // 1 USDT fee
+      const netAmount = Math.max(0, amount - fee);
+      
+      document.getElementById('requestedAmount').textContent = `${amount} USDT`;
+      document.getElementById('networkFee').textContent = `${fee} USDT`;
+      document.getElementById('netAmount').textContent = `${netAmount} USDT`;
+      
+      updateSubmitButton();
+    }
+
+    // Update submit button state
+    function updateSubmitButton() {
+      const address = document.getElementById('toAddress').value.trim();
+      const amount = parseFloat(document.getElementById('amount').value) || 0;
+      const addressValid = document.getElementById('addressValidation').classList.contains('valid');
+      const submitBtn = document.getElementById('submitBtn');
+      
+      const isValid = address && 
+                     addressValid && 
+                     amount >= 10 && 
+                     amount <= availableBalance;
+      
+      submitBtn.disabled = !isValid;
+      
+      if (amount > availableBalance && amount > 0) {
+        submitBtn.textContent = 'رصيد غير كافٍ';
+      } else if (amount > 0 && amount < 10) {
+        submitBtn.textContent = 'الحد الأدنى 10 USDT';
+      } else {
+        submitBtn.innerHTML = '<i data-lucide="send"></i> طلب السحب';
+        lucide.createIcons();
+      }
+    }
+
+    // Show confirmation modal
+    function showConfirmModal() {
+      const address = document.getElementById('toAddress').value.trim();
+      const amount = parseFloat(document.getElementById('amount').value);
+      const fee = 1;
+      const netAmount = amount - fee;
+      
+      document.getElementById('confirmDetails').innerHTML = `
+        <div style="background:rgba(255,255,255,0.02);padding:15px;border-radius:10px;margin:15px 0;">
+          <div style="margin:8px 0;"><strong>إلى:</strong> ${address}</div>
+          <div style="margin:8px 0;"><strong>المبلغ المطلوب:</strong> ${amount} USDT</div>
+          <div style="margin:8px 0;"><strong>رسوم الشبكة:</strong> ${fee} USDT</div>
+          <div style="margin:8px 0;color:var(--accent);font-weight:700;"><strong>صافي المبلغ:</strong> ${netAmount} USDT</div>
+        </div>
+        <p style="color:var(--muted);font-size:0.9rem;">
+          تأكد من صحة العنوان. هذه العملية غير قابلة للإلغاء.
+        </p>
+      `;
+      
+      document.getElementById('confirmModal').style.display = 'flex';
+    }
+
+    // Confirm withdrawal
+    async function confirmWithdrawal() {
+      const address = document.getElementById('toAddress').value.trim();
+      const amount = parseFloat(document.getElementById('amount').value);
+      
+      try {
+        closeModal();
+        
+        const response = await fetch('/api/withdraw', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ toAddress: address, amount })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+          document.getElementById('successModal').style.display = 'flex';
+          document.getElementById('withdrawalForm').reset();
+          document.getElementById('addressValidation').innerHTML = '';
+          calculateFees();
+          await loadBalance();
+          await loadWithdrawalHistory();
+        } else {
+          showNotification(data.error || 'فشل في طلب السحب', 'error');
+        }
+      } catch (error) {
+        console.error('Error requesting withdrawal:', error);
+        showNotification('خطأ في إرسال طلب السحب', 'error');
+      }
+    }
+
+    // Load withdrawal history
+    async function loadWithdrawalHistory() {
+      try {
+        const response = await fetch('/api/transactions');
+        const data = await response.json();
+        
+        if (data.success) {
+          const container = document.getElementById('withdrawalHistory');
+          const withdrawals = data.withdrawals || [];
+          
+          if (withdrawals.length === 0) {
+            container.innerHTML = '<p style="color:var(--muted);text-align:center;">لا توجد عمليات سحب سابقة</p>';
+            return;
+          }
+          
+          container.innerHTML = '';
+          
+          withdrawals.forEach(withdrawal => {
+            const item = document.createElement('div');
+            item.style.cssText = 'padding:15px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid var(--glass-border);margin-bottom:10px;';
+            
+            const statusColor = {
+              'pending': 'var(--warn)',
+              'completed': 'var(--success)',
+              'failed': 'var(--danger)'
+            }[withdrawal.status] || 'var(--muted)';
+            
+            const statusText = {
+              'pending': 'معلق',
+              'completed': 'مكتمل',
+              'failed': 'فشل'
+            }[withdrawal.status] || withdrawal.status;
+            
+            item.innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <div style="font-weight:700;">${withdrawal.amount} USDT</div>
+                <div style="color:${statusColor};">${statusText}</div>
+              </div>
+              <div style="color:var(--muted);font-size:0.9rem;margin-bottom:5px;">
+                إلى: ${withdrawal.to_address.substring(0, 10)}...${withdrawal.to_address.substring(-8)}
+              </div>
+              <div style="color:var(--muted);font-size:0.9rem;">
+                ${new Date(withdrawal.created_at).toLocaleString('ar')}
+              </div>
+              ${withdrawal.txid ? `<div style="color:var(--accent);font-size:0.9rem;margin-top:5px;">
+                معرف المعاملة: ${withdrawal.txid.substring(0, 10)}...
+              </div>` : ''}
+            `;
+            
+            container.appendChild(item);
+          });
+        }
+      } catch (error) {
+        console.error('Error loading withdrawal history:', error);
+        document.getElementById('withdrawalHistory').innerHTML = 
+          '<p style="color:var(--danger);text-align:center;">خطأ في تحميل السجل</p>';
+      }
+    }
+
+    // Close modal
+    function closeModal() {
+      document.querySelectorAll('.modal').forEach(modal => {
+        modal.style.display = 'none';
+      });
+    }
+
+    // Show notification
+    function showNotification(message, type = 'info') {
+      const notification = document.getElementById('notification');
+      const messageEl = document.getElementById('notificationMessage');
+      
+      messageEl.textContent = message;
+      notification.style.display = 'block';
+      
+      // Auto hide after 5 seconds
+      setTimeout(() => {
+        notification.style.display = 'none';
+      }, 5000);
+    }
+  </script>
+</body>
+</html>
